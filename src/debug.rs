@@ -16,11 +16,13 @@ impl Plugin for DebugPlugin {
 #[derive(Component)]
 struct FpsText;
 
-fn spawn_overlay(mut commands: Commands) {
+fn spawn_overlay(mut commands: Commands, assets: Res<AssetServer>) {
+    // Встроенный шрифт Bevy не содержит кириллицы, поэтому подключаем DejaVu Sans.
+    let font = assets.load("fonts/DejaVuSans.ttf");
     commands.spawn((
         FpsText,
         Text::new("FPS: --"),
-        TextFont { font_size: bevy::text::FontSize::Px(18.0), ..default() },
+        TextFont { font: font.into(), font_size: bevy::text::FontSize::Px(18.0), ..default() },
         TextColor(Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
