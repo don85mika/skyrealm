@@ -7,7 +7,7 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_hud).add_systems(Update, update_hud);
+        app.add_systems(Startup, spawn_hud).add_systems(Update, (update_hud, update_reactions));
     }
 }
 
@@ -17,6 +17,9 @@ struct PartyText;
 #[derive(Component)]
 struct BannerText;
 
+#[derive(Component)]
+struct ReactionText;
+
 fn spawn_hud(mut commands: Commands, assets: Res<AssetServer>) {
     let font: Handle<Font> = assets.load("fonts/DejaVuSans.ttf");
     commands.spawn((
@@ -25,6 +28,13 @@ fn spawn_hud(mut commands: Commands, assets: Res<AssetServer>) {
         TextFont { font: font.clone().into(), font_size: bevy::text::FontSize::Px(18.0), ..default() },
         TextColor(Color::WHITE),
         Node { position_type: PositionType::Absolute, bottom: Val::Px(14.0), right: Val::Px(18.0), ..default() },
+    ));
+    commands.spawn((
+        ReactionText,
+        Text::new(""),
+        TextFont { font: font.clone().into(), font_size: bevy::text::FontSize::Px(26.0), ..default() },
+        TextColor(Color::srgb(1.0, 0.95, 0.75)),
+        Node { position_type: PositionType::Absolute, top: Val::Px(20.0), right: Val::Px(30.0), ..default() },
     ));
     commands.spawn((
         BannerText,
@@ -40,10 +50,16 @@ fn bar(frac: f32, width: usize) -> String {
     format!("{}{}", "█".repeat(n), "░".repeat(width - n))
 }
 
+fn update_reactions(log: Res<crate::elements::ReactionLog>, mut q: Query<&mut Text, With<ReactionText>>) {
+    if let Ok(mut t) = q.single_mut() {
+        t.0 = log.0.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join("\n");
+    }
+}
+
 fn update_hud(
     party: Res<Party>,
-    mut text: Query<&mut Text, (With<PartyText>, Without<BannerText>)>,
-    mut banner: Query<&mut Text, (With<BannerText>, Without<PartyText>)>,
+    mut text: Query<&mut Text, (With<PartyText>, Without<BannerText>, Without<ReactionText>)>,
+    mut banner: Query<&mut Text, (With<BannerText>, Without<PartyText>, Without<ReactionText>)>,
 ) {
     if let Ok(mut t) = text.single_mut() {
         let mut s = String::new();
@@ -62,7 +78,7 @@ fn update_hud(
                 bar(m.energy / MAX_ENERGY, 10),
             );
         }
-        s += "ЛКМ — атака, ПКМ — уклонение, E — навык, Q — ульта, 1/2/3 — герой";
+        s += "ЛКМ — атака, ПКМ — уклонение, E — навык, Q — ульта, 1–5 — герой";
         t.0 = s;
     }
     if let Ok(mut b) = banner.single_mut() {

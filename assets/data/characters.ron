@@ -49,4 +49,40 @@
         skill: (name: "Вихрь", damage: 120, radius: 4.5, cooldown: 5.0, energy_gain: 25),
         burst: (name: "Буря", damage: 380, radius: 7.0, energy_cost: 60),
     ),
+    (
+        // Монах-воин земли с двусторонним посохом (по концепту из проекта).
+        name: "Мо Шань",
+        element: Earth,
+        color: (0.92, 0.58, 0.18),
+        max_hp: 1250,
+        move_speed: 1.0,
+        weapon: (length: 2.4, color: (0.42, 0.26, 0.14), double_ended: true),
+        combo: [
+            (damage: 50, duration: 0.38, range: 2.8, arc_deg: 140),
+            (damage: 55, duration: 0.38, range: 2.8, arc_deg: 140),
+            (damage: 60, duration: 0.42, range: 2.8, arc_deg: 180),
+            (damage: 115, duration: 0.60, range: 3.0, arc_deg: 360),
+        ],
+        skill: (name: "Каменные шипы", damage: 160, radius: 4.0, cooldown: 7.0, energy_gain: 30),
+        burst: (name: "Сердце горы", damage: 400, radius: 7.5, energy_cost: 70),
+    ),
+    (
+        // Ведьма-друид воздуха с посохом из ветви (по концепту из проекта).
+        // E — «Крылья ворона»: порыв ветра и превращение в ворона (быстрый полёт).
+        // Q — «Арахна воющего леса»: форма паука; удары стягивают врагов и травят.
+        name: "Морриган",
+        element: Air,
+        color: (0.22, 0.16, 0.32),
+        max_hp: 1050,
+        move_speed: 1.0,
+        weapon: (length: 1.7, color: (0.36, 0.25, 0.17)),
+        combo: [
+            (damage: 50, duration: 0.42, range: 5.0, arc_deg: 50),
+            (damage: 50, duration: 0.42, range: 5.0, arc_deg: 50),
+            (damage: 85, duration: 0.60, range: 5.5, arc_deg: 90),
+        ],
+        skill: (name: "Крылья ворона", damage: 90, radius: 4.0, cooldown: 4.0, energy_gain: 20),
+        burst: (name: "Арахна воющего леса", damage: 300, radius: 8.0, energy_cost: 70),
+        kit: Shapeshifter,
+    ),
 ]

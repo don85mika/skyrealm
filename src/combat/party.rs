@@ -1,4 +1,4 @@
-//! Отряд из трёх героев: мгновенное переключение на месте (клавиши 1, 2, 3).
+//! Отряд героев: мгновенное переключение на месте (клавиши 1–5).
 //! Перезарядки навыков тикают и у героев вне поля.
 
 use super::data::{CharacterDef, load_characters};
@@ -101,7 +101,7 @@ pub(crate) fn tick_party(time: Res<Time>, mut party: ResMut<Party>) {
 }
 
 pub(crate) fn switch_input(keys: Res<ButtonInput<KeyCode>>, mut party: ResMut<Party>) {
-    for (i, key) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3].into_iter().enumerate() {
+    for (i, key) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5].into_iter().enumerate() {
         if keys.just_pressed(key) {
             party.try_switch(i);
         }
@@ -153,6 +153,7 @@ fn apply_member_look(
     mut weapon: Query<(&mut Transform, &MeshMaterial3d<ToonMaterial>), With<super::actions::WeaponBlade>>,
     mut mats: ResMut<Assets<ToonMaterial>>,
     mut player: Query<&mut Player>,
+    mut tips: Query<(&mut Transform, &mut Visibility, &super::actions::WeaponTip), Without<super::actions::WeaponBlade>>,
 ) {
     if !party.look_dirty {
         return;
@@ -168,7 +169,8 @@ fn apply_member_look(
     if let Ok((mut tf, h)) = weapon.single_mut() {
         let len = def.weapon.length;
         tf.scale = Vec3::new(1.0, 1.0, len);
-        tf.translation = Vec3::new(0.0, 0.0, -len / 2.0);
+        // Двусторонний посох держится за середину.
+        tf.translation = Vec3::new(0.0, 0.0, if def.weapon.double_ended { 0.0 } else { -len / 2.0 });
         let (r, g, b) = def.weapon.color;
         if let Some(mut m) = mats.get_mut(&h.0) {
             m.base.base_color = Color::srgb(r, g, b);
@@ -176,5 +178,12 @@ fn apply_member_look(
     }
     if let Ok(mut p) = player.single_mut() {
         p.speed_mult = def.move_speed;
+    }
+    // Светящиеся наконечники посоха — только у двустороннего оружия.
+    let double = def.weapon.double_ended;
+    let len = def.weapon.length;
+    for (mut tf, mut vis, tip) in &mut tips {
+        *vis = if double { Visibility::Inherited } else { Visibility::Hidden };
+        tf.translation = Vec3::new(0.0, 0.0, tip.0 * (len / 2.0 + 0.2));
     }
 }

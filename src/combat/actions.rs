@@ -4,9 +4,13 @@
 //! ПКМ — уклонение с неуязвимостью, E — навык, Q — ульта (нужна энергия).
 
 use super::enemy::Enemy;
-use super::fx::spawn_burst_fx;
+use super::fx::{spawn_burst_fx, spawn_earth_spikes, spawn_ground_cracks};
+use crate::vfx::{ParticleKind, SpawnParticles};
 use super::party::{MAX_ENERGY, Party};
+use super::data::{Element, Kit};
+use super::forms::{self, Form, Shapeshift};
 use super::{CombatSet, Damage};
+use crate::elements::ElementArea;
 use crate::camera::OrbitCamera;
 use crate::player::{MoveMode, Player};
 use crate::render::toon::{ToonMaterial, toon_material};
@@ -53,11 +57,16 @@ pub struct WeaponPivot;
 #[derive(Component)]
 pub struct WeaponBlade;
 
+/// Светящийся наконечник двустороннего посоха; число — направление (+1 / −1).
+#[derive(Component)]
+pub struct WeaponTip(pub f32);
+
 fn spawn_weapon(
     mut commands: Commands,
     player: Query<Entity, With<Player>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<ToonMaterial>>,
+    mut std_mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let Ok(pe) = player.single() else { return };
     commands.entity(pe).insert(Combat { action: Action::Idle });
@@ -70,6 +79,22 @@ fn spawn_weapon(
                 MeshMaterial3d(mats.add(toon_material(Color::WHITE, 0.4))),
                 Transform::from_xyz(0.0, 0.0, -0.5),
             ));
+            // Золотые кристаллические наконечники (видны только у двустороннего посоха).
+            let tip_mat = std_mats.add(StandardMaterial {
+                base_color: Color::srgb(1.0, 0.8, 0.3),
+                emissive: LinearRgba::rgb(3.0, 1.8, 0.4),
+                ..default()
+            });
+            for dir in [-1.0f32, 1.0] {
+                p.spawn((
+                    WeaponTip(dir),
+                    Mesh3d(meshes.add(Cone::new(0.09, 0.45))),
+                    MeshMaterial3d(tip_mat.clone()),
+                    Transform::from_xyz(0.0, 0.0, dir * 1.3)
+                        .with_rotation(Quat::from_rotation_x(dir * std::f32::consts::FRAC_PI_2)),
+                    Visibility::Hidden,
+                ));
+            }
         })
         .id();
     commands.entity(pe).add_child(pivot);
@@ -81,14 +106,18 @@ fn mouse_captured(cursor: &Query<&CursorOptions, With<PrimaryWindow>>) -> bool {
 }
 
 /// Удар по дуге перед игроком. Возвращает число попаданий.
+#[allow(clippy::too_many_arguments)]
 fn strike_arc(
     origin: &Transform,
     range: f32,
     arc_deg: f32,
     damage: f32,
     knockback: f32,
+    poison: f32,
+    element: Element,
     enemies: &Query<(Entity, &Transform), (With<Enemy>, Without<Player>)>,
     out: &mut MessageWriter<Damage>,
+    areas: &mut MessageWriter<ElementArea>,
 ) -> usize {
     let fwd = (origin.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero();
     let half = (arc_deg.to_radians() / 2.0).cos();
@@ -103,27 +132,36 @@ fn strike_arc(
         if arc_deg < 359.0 && d > 0.3 && to.normalize().dot(fwd) < half {
             continue;
         }
-        out.write(Damage { target: e, amount: damage, from: origin.translation, knockback });
+        out.write(Damage { target: e, amount: damage, from: origin.translation, knockback, element: Some(element), gauge: 1.0, poison });
         hits += 1;
     }
+    // Стихия задевает и мир перед героем (траву, воду).
+    let reach = range.min(3.0) * 0.5;
+    areas.write(ElementArea { center: origin.translation + fwd * reach, radius: reach + 0.5, element, freezes_water: false });
     hits
 }
 
 /// Удар по кругу с центром `center`.
+#[allow(clippy::too_many_arguments)]
 fn strike_area(
     center: Vec3,
     radius: f32,
     damage: f32,
+    element: Element,
     enemies: &Query<(Entity, &Transform), (With<Enemy>, Without<Player>)>,
     out: &mut MessageWriter<Damage>,
+    areas: &mut MessageWriter<ElementArea>,
+    particles: &mut MessageWriter<SpawnParticles>,
 ) -> usize {
     let mut hits = 0;
     for (e, t) in enemies.iter() {
         if t.translation.distance(center) <= radius + 0.5 {
-            out.write(Damage { target: e, amount: damage, from: center, knockback: 3.0 });
+            out.write(Damage { target: e, amount: damage, from: center, knockback: 3.0, element: Some(element), gauge: 2.0, poison: 0.0 });
             hits += 1;
         }
     }
+    areas.write(ElementArea { center, radius, element, freezes_water: false });
+    particles.write(SpawnParticles::new(ParticleKind::of_element(element), center, (radius * 14.0) as usize, radius * 0.8).swirl());
     hits
 }
 
@@ -139,8 +177,11 @@ pub(crate) fn player_actions(
     mut player: Query<(&mut Transform, &mut Player, &mut Combat)>,
     enemies: Query<(Entity, &Transform), (With<Enemy>, Without<Player>)>,
     mut damage: MessageWriter<Damage>,
+    mut areas: MessageWriter<ElementArea>,
+    mut particles: MessageWriter<SpawnParticles>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut fx_mats: ResMut<Assets<StandardMaterial>>,
+    mut shift: ResMut<Shapeshift>,
 ) {
     let Ok((mut tf, mut pl, mut combat)) = player.single_mut() else { return };
     let dt = time.delta_secs();
@@ -191,7 +232,8 @@ pub(crate) fn player_actions(
             party.current_mut().energy -= def.burst.energy_cost;
             action = Action::Burst { t: 0.0, hit: false };
             face_target(&mut tf);
-        } else if skill && party.current().skill_cd <= 0.0 {
+        } else if skill && def.kit == Kit::Standard && party.current().skill_cd <= 0.0 {
+            // У оборотня навык (форма ворона) обрабатывает `forms.rs`.
             party.current_mut().skill_cd = def.skill.cooldown;
             action = Action::Skill { t: 0.0, hit: false };
             face_target(&mut tf);
@@ -224,7 +266,13 @@ pub(crate) fn player_actions(
             }
             if !hit && t >= h.duration * 0.4 {
                 hit = true;
-                let n = strike_arc(&tf, h.range, h.arc_deg, h.damage, 1.5, &enemies, &mut damage);
+                let n = if shift.form == Form::Spider {
+                    // Паук бьёт лапами вокруг себя, дальше, подтягивает и травит.
+                    particles.write(SpawnParticles::new(ParticleKind::Venom, tf.translation, 20, h.range + forms::SPIDER_REACH).swirl());
+                    strike_arc(&tf, h.range + forms::SPIDER_REACH, 360.0, h.damage * 1.2, forms::SPIDER_PULL, forms::SPIDER_POISON, def.element, &enemies, &mut damage, &mut areas)
+                } else {
+                    strike_arc(&tf, h.range, h.arc_deg, h.damage, 1.5, 0.0, def.element, &enemies, &mut damage, &mut areas)
+                };
                 let m = party.current_mut();
                 m.energy = (m.energy + ENERGY_PER_HIT * n as f32).min(MAX_ENERGY);
             }
@@ -249,12 +297,18 @@ pub(crate) fn player_actions(
             if !hit && t >= SKILL_TIME * 0.4 {
                 hit = true;
                 let center = tf.translation + tf.rotation * Vec3::new(0.0, 0.0, -1.5);
-                let n = strike_area(center, def.skill.radius, def.skill.damage, &enemies, &mut damage);
+                let n = strike_area(center, def.skill.radius, def.skill.damage, def.element, &enemies, &mut damage, &mut areas, &mut particles);
                 if n > 0 {
                     let m = party.current_mut();
                     m.energy = (m.energy + def.skill.energy_gain).min(MAX_ENERGY);
                 }
-                spawn_burst_fx(&mut commands, &mut meshes, &mut fx_mats, center, def.skill.radius, element_color, 0.35);
+                if def.element == Element::Earth {
+                    // Каменные шипы вырываются из земли перед героем.
+                    spawn_earth_spikes(&mut commands, &mut meshes, &mut fx_mats, center, def.skill.radius * 0.8, 9, false);
+                    particles.write(SpawnParticles::new(ParticleKind::Crystal, center, 30, def.skill.radius * 0.6));
+                } else {
+                    spawn_burst_fx(&mut commands, &mut meshes, &mut fx_mats, center, def.skill.radius, element_color, 0.35);
+                }
             }
             if t >= SKILL_TIME { Action::Idle } else { Action::Skill { t, hit } }
         }
@@ -264,8 +318,32 @@ pub(crate) fn player_actions(
             party.invulnerable = party.invulnerable.max(0.1);
             if !hit && t >= BURST_TIME * 0.5 {
                 hit = true;
-                strike_area(tf.translation, def.burst.radius, def.burst.damage, &enemies, &mut damage);
-                spawn_burst_fx(&mut commands, &mut meshes, &mut fx_mats, tf.translation, def.burst.radius, element_color, 0.6);
+                if def.kit == Kit::Shapeshifter {
+                    // Вихрь из ветра и паутины стягивает врагов и травит их, затем — форма паука.
+                    for (e, t) in enemies.iter() {
+                        if t.translation.distance(tf.translation) <= def.burst.radius + 0.5 {
+                            damage.write(Damage { target: e, amount: def.burst.damage, from: tf.translation, knockback: forms::BURST_PULL, element: Some(def.element), gauge: 2.0, poison: forms::BURST_POISON });
+                        }
+                    }
+                    areas.write(ElementArea { center: tf.translation, radius: def.burst.radius, element: def.element, freezes_water: false });
+                    particles.write(SpawnParticles::new(ParticleKind::Wisp, tf.translation, 110, def.burst.radius * 0.8).swirl());
+                    particles.write(SpawnParticles::new(ParticleKind::Venom, tf.translation, 70, def.burst.radius * 0.6).swirl());
+                    spawn_burst_fx(&mut commands, &mut meshes, &mut fx_mats, tf.translation, def.burst.radius, Color::srgb(0.35, 0.9, 0.8), 0.6);
+                    shift.become_(Form::Spider, forms::SPIDER_TIME);
+                } else {
+                    strike_area(tf.translation, def.burst.radius, def.burst.damage, def.element, &enemies, &mut damage, &mut areas, &mut particles);
+                }
+                // Эффекты у оборотня уже созданы выше.
+                if def.kit == Kit::Shapeshifter {
+                    // ничего
+                } else if def.element == Element::Earth {
+                    // Кольцо кристаллов и светящиеся трещины в земле.
+                    spawn_earth_spikes(&mut commands, &mut meshes, &mut fx_mats, tf.translation, def.burst.radius * 0.75, 16, true);
+                    spawn_ground_cracks(&mut commands, &mut meshes, &mut fx_mats, tf.translation, def.burst.radius, 10);
+                    particles.write(SpawnParticles::new(ParticleKind::Crystal, tf.translation, 90, def.burst.radius * 0.7).swirl());
+                } else {
+                    spawn_burst_fx(&mut commands, &mut meshes, &mut fx_mats, tf.translation, def.burst.radius, element_color, 0.6);
+                }
             }
             if t >= BURST_TIME { Action::Idle } else { Action::Burst { t, hit } }
         }

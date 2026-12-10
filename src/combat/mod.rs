@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod data;
 pub mod enemy;
+pub mod forms;
 pub mod fx;
 pub mod hud;
 pub mod party;
@@ -19,6 +20,7 @@ impl Plugin for CombatPlugin {
                 actions::ActionsPlugin,
                 enemy::EnemyPlugin,
                 fx::FxPlugin,
+                forms::FormsPlugin,
                 hud::HudPlugin,
             ));
     }
@@ -44,6 +46,12 @@ pub struct Damage {
     pub amount: f32,
     pub from: Vec3,
     pub knockback: f32,
+    /// Стихия удара: накладывает ауру и может вызвать реакцию.
+    pub element: Option<data::Element>,
+    /// Сколько стихии наносит удар (1 — обычный удар, 2 — навык/ульта).
+    pub gauge: f32,
+    /// «Ядовитый сквозняк»: сколько секунд враг будет терять здоровье.
+    pub poison: f32,
 }
 
 /// Ограничение по порядку систем: сначала действия и ИИ, потом применение урона.
@@ -77,13 +85,17 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()
             .insert_resource(Party::new(load_characters()))
+            .init_resource::<forms::Shapeshift>()
             .add_message::<Damage>()
+            .add_message::<crate::elements::ElementArea>()
+            .add_message::<crate::elements::ReactionEvent>()
+            .add_message::<crate::vfx::SpawnParticles>()
             .configure_sets(Update, (CombatSet::Act, CombatSet::Resolve).chain())
             .add_systems(
                 Update,
                 (
                     tick_party,
-                    (switch_input, player_actions, enemy_ai).chain().in_set(CombatSet::Act),
+                    (switch_input, player_actions, forms::tick_forms, enemy_ai).chain().in_set(CombatSet::Act),
                     (damage_enemies, damage_player).in_set(CombatSet::Resolve),
                 ),
             );
@@ -96,7 +108,7 @@ mod tests {
 
     fn spawn_enemy_at(app: &mut App, off: Vec3) -> Entity {
         let p = Vec3::new(off.x, ground_center(off.x, off.z), off.z);
-        app.world_mut().spawn((Enemy::new(p, Handle::default()), Health::new(450.0), Transform::from_translation(p))).id()
+        app.world_mut().spawn((Enemy::new(p, Handle::default()), Health::new(450.0), crate::elements::Auras::default(), Transform::from_translation(p))).id()
     }
 
     fn tap_mouse(app: &mut App, b: MouseButton) {
@@ -130,6 +142,40 @@ mod tests {
         for _ in 0..70 { app.update(); }
         tap_key(&mut app, KeyCode::Digit3);
         assert_eq!(app.world().resource::<Party>().active, 2);
+    }
+
+    #[test]
+    fn witch_turns_into_raven_and_spider() {
+        use super::forms::{Form, Shapeshift};
+        let mut app = make_app();
+        app.world_mut().resource_mut::<Party>().active = 4;
+        assert_eq!(app.world().resource::<Party>().current().def.name, "Морриган");
+        // E — ворон и сразу полёт.
+        tap_key(&mut app, KeyCode::KeyE);
+        assert_eq!(app.world().resource::<Shapeshift>().form, Form::Raven);
+        let mode = app.world_mut().query::<&Player>().single(app.world()).unwrap().mode;
+        assert_eq!(mode, crate::player::MoveMode::Fly);
+        // Повторное E (после короткой паузы) — обратно в человека.
+        for _ in 0..20 { app.update(); }
+        tap_key(&mut app, KeyCode::KeyE);
+        assert_eq!(app.world().resource::<Shapeshift>().form, Form::Human);
+
+        // Q — вихрь: урон и яд, затем форма паука.
+        let mut app = make_app();
+        {
+            let mut party = app.world_mut().resource_mut::<Party>();
+            party.active = 4;
+            party.current_mut().energy = 100.0;
+        }
+        let e = spawn_enemy_at(&mut app, Vec3::new(0.0, 0.0, -5.0));
+        tap_key(&mut app, KeyCode::KeyQ);
+        for _ in 0..60 { app.update(); }
+        assert_eq!(app.world().resource::<Shapeshift>().form, Form::Spider);
+        assert!(app.world().get::<Enemy>(e).unwrap().poison > 0.0, "нет яда");
+        let hp1 = app.world().get::<Health>(e).unwrap().current;
+        for _ in 0..90 { app.update(); }
+        let hp2 = app.world().get::<Health>(e).unwrap().current;
+        assert!(hp2 < hp1, "яд не наносит урон: {hp1} -> {hp2}");
     }
 
     #[test]

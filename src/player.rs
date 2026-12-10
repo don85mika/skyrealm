@@ -23,6 +23,10 @@ impl Plugin for PlayerPlugin {
 #[derive(Component)]
 pub struct PlayerBody;
 
+/// Части человеческого облика (тело, контур, «нос»): прячутся, когда герой превращается.
+#[derive(Component)]
+pub struct HumanPart;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum MoveMode {
     #[default]
@@ -108,6 +112,11 @@ pub fn ground_center(x: f32, z: f32) -> f32 {
     ]
     .into_iter()
     .fold(f32::MIN, f32::max);
+    // Лёд на воде — тоже опора.
+    let h = match crate::world::ice::ice_top_at(x, z) {
+        Some(top) => h.max(top),
+        None => h,
+    };
     h + HALF_HEIGHT
 }
 
@@ -140,15 +149,18 @@ fn spawn_player(
         .with_children(|p| {
             p.spawn((
                 PlayerBody,
+                HumanPart,
                 Mesh3d(meshes.add(Capsule3d::new(0.4, 1.0))),
                 MeshMaterial3d(toon.add(toon_material(Color::srgb(0.95, 0.55, 0.25), 0.6))),
             ));
             p.spawn((
+                HumanPart,
                 Mesh3d(meshes.add(Capsule3d::new(0.44, 1.0))),
                 MeshMaterial3d(outline.clone()),
             ));
             // «Нос», чтобы было видно, куда смотрит персонаж.
             p.spawn((
+                HumanPart,
                 Mesh3d(meshes.add(Cuboid::new(0.2, 0.2, 0.4))),
                 MeshMaterial3d(toon.add(toon_material(Color::srgb(0.2, 0.2, 0.25), 0.6))),
                 Transform::from_xyz(0.0, 0.4, -0.45),
@@ -268,7 +280,8 @@ fn move_player(
             // Летим туда, куда смотрит камера (с учётом наклона).
             // +0.25 рад: камера смотрит сверху вниз, а лететь удобнее чуть выше линии взгляда.
             let fwd3 = Quat::from_euler(EulerRot::YXZ, orbit.yaw, orbit.pitch + 0.25, 0.0) * Vec3::NEG_Z;
-            let mut target = (fwd3 * input.y + right * input.x) * if fast { FLY_BOOST } else { FLY_SPEED };
+            // speed_mult: у героев около 1, в форме ворона — заметно больше.
+            let mut target = (fwd3 * input.y + right * input.x) * if fast { FLY_BOOST } else { FLY_SPEED } * pl.speed_mult;
             if keys.pressed(KeyCode::Space) { target.y += FLY_VERTICAL; }
             if keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC) { target.y -= FLY_VERTICAL; }
             // Плавный разгон и торможение.

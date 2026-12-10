@@ -1,11 +1,13 @@
 //! Skyrealm — каркас open-world движка на Bevy.
-//! Этап 4: отряд из трёх героев с переключением, бой (комбо, уклонение, навык, ульта), враги.
+//! Этап 5: стихии и реакции, частицы и свечение, горящая трава, ледяные мосты, герой земли.
 
 mod camera;
 mod combat;
 mod debug;
+mod elements;
 mod player;
 mod render;
+mod vfx;
 mod world;
 
 use bevy::prelude::*;
@@ -27,6 +29,8 @@ fn main() {
             player::PlayerPlugin,
             camera::CameraPlugin,
             combat::CombatPlugin,
+            elements::ElementsPlugin,
+            vfx::VfxPlugin,
             debug::DebugPlugin,
         ))
         .run();

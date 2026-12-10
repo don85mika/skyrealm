@@ -5,12 +5,16 @@ import bevy_pbr::render::{
     pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_fragment::pbr_input_from_standard_material,
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_view_bindings::view,
+    mesh_view_bindings::{view, globals},
 };
 
 struct ToonParams {
     // x — полосы, y — мягкость, z — ободок, w — уровень тени
     params: vec4<f32>,
+    // аура стихии: rgb — цвет свечения, w — сила
+    overlay_a: vec4<f32>,
+    // состояние (лёд, грязь): rgb — цвет корки, w — сила
+    overlay_b: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -51,7 +55,17 @@ fn fragment(
 
     // Тень с лёгким холодным оттенком, как в аниме.
     let shadow_tint = mix(vec3<f32>(0.75, 0.80, 1.0), vec3<f32>(1.0), saturate((shade - shadow_level) / (1.0 - shadow_level)));
-    let color = base.rgb * shade * shadow_tint + vec3<f32>(rim);
+    var color = base.rgb * shade * shadow_tint + vec3<f32>(rim);
+
+    // Слой B: корка состояния (лёд, грязь) поверх цвета, по краям сильнее.
+    let fres = pow(1.0 - saturate(dot(n, v)), 2.0);
+    let b = toon.overlay_b;
+    color = mix(color, b.rgb * (0.85 + 0.5 * fres), b.w * (0.6 + 0.4 * fres));
+
+    // Слой A: пульсирующее свечение ауры по силуэту. Значения > 1 дают bloom.
+    let a = toon.overlay_a;
+    let pulse = 0.75 + 0.25 * sin(globals.time * 6.0 + in.world_position.y * 5.0);
+    color = color + a.rgb * a.w * (0.15 + 2.2 * fres) * pulse;
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr_input, vec4<f32>(color, base.a));

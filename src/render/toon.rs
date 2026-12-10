@@ -16,11 +16,17 @@ pub struct ToonExtension {
     /// x — число полос освещения, y — мягкость границы, z — сила ободка, w — уровень тени.
     #[uniform(100)]
     pub params: Vec4,
+    /// Оверлей A — аура стихии: rgb — цвет свечения, w — сила (0 — выключен).
+    #[uniform(100)]
+    pub overlay_a: Vec4,
+    /// Оверлей B — состояние (лёд, грязь): rgb — цвет корки, w — сила.
+    #[uniform(100)]
+    pub overlay_b: Vec4,
 }
 
 impl Default for ToonExtension {
     fn default() -> Self {
-        Self { params: Vec4::new(3.0, 0.08, 0.35, 0.55) }
+        Self { params: Vec4::new(3.0, 0.08, 0.35, 0.55), overlay_a: Vec4::ZERO, overlay_b: Vec4::ZERO }
     }
 }
 

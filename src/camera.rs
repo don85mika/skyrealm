@@ -34,6 +34,10 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection { far: 6000.0, ..default() }),
+        // HDR + bloom: яркие эффекты (огонь, кристаллы, ауры) светятся.
+        bevy::camera::Hdr,
+        bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
+        bevy::post_process::bloom::Bloom { intensity: 0.12, ..bevy::post_process::bloom::Bloom::NATURAL },
         Transform::from_xyz(0.0, 50.0, 10.0),
         DistanceFog {
             color: Color::srgb(0.70, 0.82, 0.95),

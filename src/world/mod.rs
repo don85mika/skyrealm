@@ -1,5 +1,7 @@
 //! Мир: освещение, небо, море, ландшафт со стримингом.
 
+pub mod grass;
+pub mod ice;
 pub mod streaming;
 pub mod terrain;
 
@@ -9,7 +11,7 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(streaming::StreamingPlugin)
+        app.add_plugins((streaming::StreamingPlugin, grass::GrassPlugin, ice::IcePlugin))
             .add_systems(Startup, (spawn_lighting, spawn_sea));
     }
 }
