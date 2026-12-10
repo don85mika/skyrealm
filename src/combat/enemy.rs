@@ -83,6 +83,7 @@ pub struct Enemy {
 }
 
 impl Enemy {
+    #[cfg(test)]
     pub fn new(home: Vec3, material: Handle<ToonMaterial>) -> Self {
         Self::of_kind(EnemyKind::Grunt, home, material)
     }
