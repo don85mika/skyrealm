@@ -19,6 +19,10 @@ impl Plugin for PlayerPlugin {
     }
 }
 
+/// Тело героя: его цвет меняется при переключении персонажа.
+#[derive(Component)]
+pub struct PlayerBody;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum MoveMode {
     #[default]
@@ -41,12 +45,31 @@ impl MoveMode {
     }
 }
 
-#[derive(Component, Default)]
+#[derive(Component)]
 pub struct Player {
     pub velocity: Vec3,
     pub mode: MoveMode,
     /// Время с момента прыжка: второе нажатие пробела в воздухе включает полёт.
     air_time: f32,
+    /// Множитель скорости от боевой системы и героя (атака замедляет, у героев разная скорость).
+    pub speed_mult: f32,
+    /// Рывок уклонения: (скорость, оставшееся время). Пока он идёт, ввод игнорируется.
+    pub dash: Option<(Vec3, f32)>,
+    /// Боевая система разворачивает персонажа к цели — поворот по движению не нужен.
+    pub face_override: bool,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            velocity: Vec3::ZERO,
+            mode: MoveMode::Ground,
+            air_time: 0.0,
+            speed_mult: 1.0,
+            dash: None,
+            face_override: false,
+        }
+    }
 }
 
 // Скорости в м/с.
@@ -74,7 +97,7 @@ const SWIM_DEPTH: f32 = 1.2;
 const SWIM_CENTER: f32 = SEA_LEVEL - 0.45;
 
 /// Высота, на которой должен стоять центр капсулы в точке (x, z).
-fn ground_center(x: f32, z: f32) -> f32 {
+pub fn ground_center(x: f32, z: f32) -> f32 {
     let r = FOOT_RADIUS;
     let h = [
         terrain::height(x, z),
@@ -89,7 +112,7 @@ fn ground_center(x: f32, z: f32) -> f32 {
 }
 
 /// Достаточно ли глубоко, чтобы плыть.
-fn is_deep_water(x: f32, z: f32) -> bool {
+pub fn is_deep_water(x: f32, z: f32) -> bool {
     terrain::height(x, z) < SEA_LEVEL - SWIM_DEPTH
 }
 
@@ -110,11 +133,13 @@ fn spawn_player(
     commands
         .spawn((
             Player { mode: MoveMode::Air, ..default() },
+            Name::new("Игрок"),
             Transform::from_translation(start),
             Visibility::default(),
         ))
         .with_children(|p| {
             p.spawn((
+                PlayerBody,
                 Mesh3d(meshes.add(Capsule3d::new(0.4, 1.0))),
                 MeshMaterial3d(toon.add(toon_material(Color::srgb(0.95, 0.55, 0.25), 0.6))),
             ));
@@ -163,7 +188,11 @@ fn move_player(
             let n = terrain::normal(p.x, p.z);
             let steep = n.y < CLIMB_NORMAL_Y;
             let speed = if steep { CLIMB_SPEED } else if fast { RUN_SPEED } else { WALK_SPEED };
-            let mut v = dir * speed;
+            let mut v = dir * speed * pl.speed_mult;
+            if let Some((dash_v, left)) = pl.dash {
+                v = dash_v;
+                pl.dash = (left > dt).then_some((dash_v, left - dt));
+            }
             // Движение вдоль склона: на спуске не отрываемся от земли, на подъёме не «вязнем».
             v.y = -(n.x * v.x + n.z * v.z) / n.y.max(0.2);
             let mut next = p + v * dt;
@@ -270,7 +299,7 @@ fn move_player(
 
     // Поворот лицом к направлению движения (по горизонтали).
     let flat = Vec3::new(pl.velocity.x, 0.0, pl.velocity.z);
-    if flat.length_squared() > 0.25 {
+    if flat.length_squared() > 0.25 && !pl.face_override {
         let target = Transform::IDENTITY.looking_to(flat.normalize(), Vec3::Y).rotation;
         tf.rotation = tf.rotation.slerp(target, (12.0 * dt).min(1.0));
     }

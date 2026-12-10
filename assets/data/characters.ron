@@ -1,0 +1,52 @@
+// Герои отряда. Меняйте цифры здесь — код трогать не нужно (после правки пересоберите игру).
+// Время в секундах, урон в единицах здоровья, дальность и радиусы в метрах.
+[
+    (
+        name: "Айра",
+        element: Fire,
+        color: (0.95, 0.42, 0.25),
+        max_hp: 1100,
+        move_speed: 1.0,
+        weapon: (length: 1.2, color: (0.9, 0.85, 0.7)),
+        combo: [
+            (damage: 60, duration: 0.40, range: 2.4, arc_deg: 110),
+            (damage: 70, duration: 0.40, range: 2.4, arc_deg: 110),
+            (damage: 95, duration: 0.55, range: 2.6, arc_deg: 160),
+        ],
+        skill: (name: "Огненный рывок", damage: 180, radius: 3.5, cooldown: 6.0, energy_gain: 30),
+        burst: (name: "Пылающий круг", damage: 420, radius: 6.0, energy_cost: 60),
+    ),
+    (
+        name: "Талвин",
+        element: Water,
+        color: (0.30, 0.60, 0.95),
+        max_hp: 1300,
+        move_speed: 0.95,
+        weapon: (length: 1.8, color: (0.75, 0.9, 1.0)),
+        combo: [
+            (damage: 55, duration: 0.45, range: 3.2, arc_deg: 60),
+            (damage: 55, duration: 0.45, range: 3.2, arc_deg: 60),
+            (damage: 65, duration: 0.45, range: 3.2, arc_deg: 60),
+            (damage: 110, duration: 0.65, range: 3.6, arc_deg: 200),
+        ],
+        skill: (name: "Волна", damage: 140, radius: 5.0, cooldown: 8.0, energy_gain: 35),
+        burst: (name: "Прилив", damage: 360, radius: 8.0, energy_cost: 70),
+    ),
+    (
+        name: "Кесса",
+        element: Air,
+        color: (0.45, 0.85, 0.65),
+        max_hp: 1000,
+        move_speed: 1.1,
+        weapon: (length: 0.9, color: (0.85, 1.0, 0.9)),
+        combo: [
+            (damage: 40, duration: 0.28, range: 2.2, arc_deg: 90),
+            (damage: 40, duration: 0.28, range: 2.2, arc_deg: 90),
+            (damage: 45, duration: 0.28, range: 2.2, arc_deg: 90),
+            (damage: 45, duration: 0.28, range: 2.2, arc_deg: 90),
+            (damage: 80, duration: 0.45, range: 2.6, arc_deg: 360),
+        ],
+        skill: (name: "Вихрь", damage: 120, radius: 4.5, cooldown: 5.0, energy_gain: 25),
+        burst: (name: "Буря", damage: 380, radius: 7.0, energy_cost: 60),
+    ),
+]

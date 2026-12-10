@@ -1,7 +1,8 @@
 //! Skyrealm — каркас open-world движка на Bevy.
-//! Этап 2: остров 2×2 км со стримингом ячеек и LOD, море, аниме-шейдер, контур персонажа.
+//! Этап 4: отряд из трёх героев с переключением, бой (комбо, уклонение, навык, ульта), враги.
 
 mod camera;
+mod combat;
 mod debug;
 mod player;
 mod render;
@@ -25,6 +26,7 @@ fn main() {
             world::WorldPlugin,
             player::PlayerPlugin,
             camera::CameraPlugin,
+            combat::CombatPlugin,
             debug::DebugPlugin,
         ))
         .run();
