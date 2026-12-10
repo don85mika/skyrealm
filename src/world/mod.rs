@@ -2,6 +2,8 @@
 
 pub mod grass;
 pub mod ice;
+pub mod physics;
+pub mod props;
 pub mod streaming;
 pub mod terrain;
 
@@ -11,7 +13,13 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((streaming::StreamingPlugin, grass::GrassPlugin, ice::IcePlugin))
+        app.add_plugins((
+            streaming::StreamingPlugin,
+            grass::GrassPlugin,
+            ice::IcePlugin,
+            physics::PhysicsSetupPlugin,
+            props::PropsPlugin,
+        ))
             .add_systems(Startup, (spawn_lighting, spawn_sea));
     }
 }

@@ -35,6 +35,10 @@ pub enum ParticleKind {
     Feather,
     /// Фиолетово-бирюзовые искры «Ядовитого сквозняка».
     Venom,
+    /// Зелёные листья (падающее дерево).
+    Leaf,
+    /// Щепки (ящики, бочки, стволы).
+    Splinter,
 }
 
 struct KindDef {
@@ -59,6 +63,8 @@ impl ParticleKind {
             ParticleKind::Crystal => KindDef { color: LinearRgba::rgb(6.0, 3.6, 0.8), additive: true, size: 0.11, life: 1.1, speed: 4.0, gravity: 6.0, drag: 1.0, rise: 4.0 },
             ParticleKind::Feather => KindDef { color: LinearRgba::rgb(0.05, 0.05, 0.09), additive: false, size: 0.14, life: 1.6, speed: 1.5, gravity: 1.2, drag: 3.0, rise: 0.3 },
             ParticleKind::Venom => KindDef { color: LinearRgba::rgb(2.2, 0.6, 3.5), additive: true, size: 0.07, life: 0.9, speed: 1.5, gravity: -0.8, drag: 2.0, rise: 0.8 },
+            ParticleKind::Leaf => KindDef { color: LinearRgba::rgb(0.25, 0.75, 0.2), additive: false, size: 0.12, life: 2.2, speed: 2.0, gravity: 1.0, drag: 3.0, rise: 0.5 },
+            ParticleKind::Splinter => KindDef { color: LinearRgba::rgb(0.75, 0.55, 0.3), additive: false, size: 0.07, life: 0.9, speed: 4.0, gravity: 12.0, drag: 0.8, rise: 3.0 },
             ParticleKind::Frost => KindDef { color: LinearRgba::rgb(2.5, 4.5, 6.0), additive: true, size: 0.08, life: 1.0, speed: 2.5, gravity: 1.0, drag: 2.0, rise: 1.0 },
         }
     }
@@ -159,6 +165,8 @@ fn setup_particle_assets(
         ParticleKind::Crystal,
         ParticleKind::Feather,
         ParticleKind::Venom,
+        ParticleKind::Leaf,
+        ParticleKind::Splinter,
     ];
     let materials = kinds
         .into_iter()

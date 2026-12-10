@@ -83,13 +83,19 @@ fn auto_screenshot(
     time: Res<Time>,
     streamer: Res<TerrainStreamer>,
     mut state: Local<(u8, f32)>,
+    mut ready_at: Local<Option<f32>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Ok(path) = std::env::var("SKYREALM_SCREENSHOT") else { return };
     let t = time.elapsed_secs();
     let (shown, pending) = streamer.stats();
-    // Снимок, когда весь видимый ландшафт достроен (или через 120 с на медленной машине).
-    if state.0 == 0 && ((t > 3.0 && shown > 0 && pending == 0) || t > 120.0) {
+    // Мир готов, когда весь видимый ландшафт достроен (или через 120 с на медленной машине).
+    if ready_at.is_none() && ((t > 3.0 && shown > 0 && pending == 0) || t > 120.0) {
+        *ready_at = Some(t);
+    }
+    // SKYREALM_SCREENSHOT_DELAY — снять через N секунд после готовности (например, чтобы обломки упали).
+    let delay: f32 = std::env::var("SKYREALM_SCREENSHOT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    if state.0 == 0 && ready_at.is_some_and(|r| t >= r + delay) {
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
         *state = (1, t);
     } else if state.0 == 1 && t > state.1 + 3.0 {

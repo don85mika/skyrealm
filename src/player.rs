@@ -168,7 +168,7 @@ fn spawn_player(
         });
 }
 
-fn move_player(
+pub(crate) fn move_player(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     camera: Query<&OrbitCamera>,
