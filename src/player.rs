@@ -15,7 +15,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_player)
-            .add_systems(Update, move_player);
+            .add_systems(Update, move_player.after(crate::combat::CombatSet::Act));
     }
 }
 
@@ -317,7 +317,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / 60.0)))
             .init_resource::<ButtonInput<KeyCode>>()
-            .add_systems(Update, move_player);
+            .add_systems(Update, move_player.after(crate::combat::CombatSet::Act));
         app.world_mut().spawn(OrbitCamera { yaw, pitch: -0.3, distance: 8.0 });
         app.world_mut().spawn((Player { mode, ..default() }, Transform::from_translation(pos)));
         app.update();

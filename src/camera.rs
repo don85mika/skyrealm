@@ -12,7 +12,14 @@ pub struct CameraPlugin;
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_camera)
-            .add_systems(Update, (grab_cursor, orbit_input, follow_player).chain());
+            .add_systems(Update, (grab_cursor, orbit_input).chain())
+            // Камера ставится строго после того, как персонаж сдвинулся в этом кадре,
+            // и до расчёта итоговых трансформов. Иначе в одних кадрах камера видит старую
+            // позицию персонажа, в других — новую, и персонаж дрожит и «двоится».
+            .add_systems(
+                PostUpdate,
+                follow_player.before(bevy::transform::TransformSystems::Propagate),
+            );
     }
 }
 
@@ -73,19 +80,24 @@ fn follow_player(
     player: Query<(&Transform, &Player), Without<OrbitCamera>>,
     mut cam: Query<(&mut Transform, &OrbitCamera)>,
     mut extra: Local<f32>,
+    mut smooth_y: Local<Option<f32>>,
 ) {
     let Ok((p, pl)) = player.single() else { return };
     let Ok((mut tf, o)) = cam.single_mut() else { return };
     // В полёте камера плавно отъезжает, чтобы было видно больше мира.
     let target_extra = if pl.mode == MoveMode::Fly { 6.0 } else { 0.0 };
     *extra += (target_extra - *extra) * (2.0 * time.delta_secs()).min(1.0);
-    let focus = p.translation + Vec3::Y * 1.2;
+    // По горизонтали камера жёстко привязана к персонажу (без отставания и дрожи),
+    // по вертикали слегка сглажена, чтобы не трясло на неровностях земли.
+    let dt = time.delta_secs();
+    let y = smooth_y.get_or_insert(p.translation.y);
+    *y += (p.translation.y - *y) * (12.0 * dt).min(1.0);
+    let focus = Vec3::new(p.translation.x, *y, p.translation.z) + Vec3::Y * 1.2;
     let rot = Quat::from_euler(EulerRot::YXZ, o.yaw, o.pitch, 0.0);
     let mut desired = focus + rot * Vec3::new(0.0, 0.0, o.distance + *extra);
     // Не опускаем камеру ни под землю, ни под воду.
     let floor = (terrain::height(desired.x, desired.z) + 0.5).max(terrain::SEA_LEVEL + 0.4);
     desired.y = desired.y.max(floor);
-    let t = (10.0 * time.delta_secs()).min(1.0);
-    tf.translation = tf.translation.lerp(desired, t);
+    tf.translation = desired;
     tf.look_at(focus, Vec3::Y);
 }
