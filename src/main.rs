@@ -1,9 +1,10 @@
 //! Skyrealm — каркас open-world движка на Bevy.
-//! Этап 1: окно, свет, небо, процедурный ландшафт, персонаж-капсула, камера от третьего лица, FPS.
+//! Этап 2: остров 2×2 км со стримингом ячеек и LOD, море, аниме-шейдер, контур персонажа.
 
 mod camera;
 mod debug;
 mod player;
+mod render;
 mod world;
 
 use bevy::prelude::*;
@@ -20,6 +21,7 @@ fn main() {
             ..default()
         }))
         .add_plugins((
+            render::RenderStylePlugin,
             world::WorldPlugin,
             player::PlayerPlugin,
             camera::CameraPlugin,

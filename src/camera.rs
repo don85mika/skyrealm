@@ -26,10 +26,11 @@ pub struct OrbitCamera {
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection { far: 6000.0, ..default() }),
         Transform::from_xyz(0.0, 50.0, 10.0),
         DistanceFog {
             color: Color::srgb(0.70, 0.82, 0.95),
-            falloff: FogFalloff::Linear { start: 150.0, end: 600.0 },
+            falloff: FogFalloff::Linear { start: 400.0, end: 2200.0 },
             ..default()
         },
         OrbitCamera { yaw: 0.0, pitch: -0.3, distance: 8.0 },

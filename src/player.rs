@@ -1,7 +1,8 @@
 //! Персонаж: капсула с кинематическим контроллером (бег, прыжок, гравитация).
-//! На этапе 1 земля определяется по функции высоты ландшафта; на этапе 3 — через физику Avian.
+//! Пока земля определяется по функции высоты ландшафта; на этапе 3 — через физику Avian.
 
 use crate::camera::OrbitCamera;
+use crate::render::toon::{ToonMaterial, toon_material};
 use crate::world::terrain;
 use bevy::prelude::*;
 
@@ -30,8 +31,16 @@ const HALF_HEIGHT: f32 = 0.9;
 fn spawn_player(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut toon: ResMut<Assets<ToonMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // Контур «вывернутой оболочкой»: чуть увеличенная копия меша, у которой видны только задние грани.
+    let outline = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.12, 0.08, 0.10),
+        unlit: true,
+        cull_mode: Some(bevy::render::render_resource::Face::Front),
+        ..default()
+    });
     let start = Vec3::new(0.0, terrain::height(0.0, 0.0) + 5.0, 0.0);
     commands
         .spawn((
@@ -42,12 +51,16 @@ fn spawn_player(
         .with_children(|p| {
             p.spawn((
                 Mesh3d(meshes.add(Capsule3d::new(0.4, 1.0))),
-                MeshMaterial3d(materials.add(Color::srgb(0.95, 0.55, 0.25))),
+                MeshMaterial3d(toon.add(toon_material(Color::srgb(0.95, 0.55, 0.25), 0.6))),
+            ));
+            p.spawn((
+                Mesh3d(meshes.add(Capsule3d::new(0.44, 1.0))),
+                MeshMaterial3d(outline.clone()),
             ));
             // «Нос», чтобы было видно, куда смотрит персонаж.
             p.spawn((
                 Mesh3d(meshes.add(Cuboid::new(0.2, 0.2, 0.4))),
-                MeshMaterial3d(materials.add(Color::srgb(0.2, 0.2, 0.25))),
+                MeshMaterial3d(toon.add(toon_material(Color::srgb(0.2, 0.2, 0.25), 0.6))),
                 Transform::from_xyz(0.0, 0.4, -0.45),
             ));
         });
