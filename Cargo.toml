@@ -1,0 +1,23 @@
+[package]
+name = "skyrealm"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = "0.20"
+noise = "0.9"
+
+[features]
+# Быстрая пересборка при разработке: cargo run --features dev
+dev = ["bevy/dynamic_linking"]
+
+# Собственный код без оптимизаций, зависимости оптимизированы: игра не тормозит в debug.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

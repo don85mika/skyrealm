@@ -1,0 +1,86 @@
+//! Камера от третьего лица: вращение мышью, зум колесом, плавное следование за персонажем.
+//! ПКМ (или клик в окно) захватывает курсор, Esc отпускает.
+
+use crate::player::Player;
+use crate::world::terrain;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+
+pub struct CameraPlugin;
+
+impl Plugin for CameraPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, spawn_camera)
+            .add_systems(Update, (grab_cursor, orbit_input, follow_player).chain());
+    }
+}
+
+#[derive(Component)]
+pub struct OrbitCamera {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+}
+
+fn spawn_camera(mut commands: Commands) {
+    commands.spawn((
+        Camera3d::default(),
+        Transform::from_xyz(0.0, 50.0, 10.0),
+        DistanceFog {
+            color: Color::srgb(0.70, 0.82, 0.95),
+            falloff: FogFalloff::Linear { start: 150.0, end: 600.0 },
+            ..default()
+        },
+        OrbitCamera { yaw: 0.0, pitch: -0.3, distance: 8.0 },
+    ));
+}
+
+fn grab_cursor(
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut cursor: Query<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    let Ok(mut c) = cursor.single_mut() else { return };
+    if mouse.just_pressed(MouseButton::Left) || mouse.just_pressed(MouseButton::Right) {
+        c.grab_mode = CursorGrabMode::Locked;
+        c.visible = false;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        c.grab_mode = CursorGrabMode::None;
+        c.visible = true;
+    }
+}
+
+fn orbit_input(
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    cursor: Query<&CursorOptions, With<PrimaryWindow>>,
+    mut cam: Query<&mut OrbitCamera>,
+) {
+    let Ok(mut o) = cam.single_mut() else { return };
+    let grabbed = cursor.single().map(|c| c.grab_mode != CursorGrabMode::None).unwrap_or(false);
+    if grabbed {
+        o.yaw -= motion.delta.x * 0.003;
+        o.pitch = (o.pitch - motion.delta.y * 0.003).clamp(-1.4, 0.6);
+    }
+    o.distance = (o.distance - scroll.delta.y * 0.8).clamp(3.0, 25.0);
+}
+
+fn follow_player(
+    time: Res<Time>,
+    player: Query<&Transform, (With<Player>, Without<OrbitCamera>)>,
+    mut cam: Query<(&mut Transform, &OrbitCamera)>,
+) {
+    let Ok(p) = player.single() else { return };
+    let Ok((mut tf, o)) = cam.single_mut() else { return };
+    let focus = p.translation + Vec3::Y * 1.2;
+    let rot = Quat::from_euler(EulerRot::YXZ, o.yaw, o.pitch, 0.0);
+    let mut desired = focus + rot * Vec3::new(0.0, 0.0, o.distance);
+    // Не опускаем камеру под землю.
+    let floor = terrain::height(desired.x, desired.z) + 0.5;
+    desired.y = desired.y.max(floor);
+    let t = (10.0 * time.delta_secs()).min(1.0);
+    tf.translation = tf.translation.lerp(desired, t);
+    tf.look_at(focus, Vec3::Y);
+}
