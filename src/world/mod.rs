@@ -43,6 +43,9 @@ fn spawn_sea(
             base_color: Color::srgba(0.18, 0.52, 0.75, 0.85),
             perceptual_roughness: 0.15,
             alpha_mode: AlphaMode::Blend,
+            // Видно и сверху, и снизу.
+            cull_mode: None,
+            double_sided: true,
             ..default()
         })),
         Transform::from_xyz(0.0, terrain::SEA_LEVEL, 0.0),

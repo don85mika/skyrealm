@@ -42,7 +42,7 @@ fn spawn_overlay(mut commands: Commands, assets: Res<AssetServer>) {
 fn update_overlay(
     diag: Res<DiagnosticsStore>,
     streamer: Res<TerrainStreamer>,
-    player: Query<&Transform, With<Player>>,
+    player: Query<(&Transform, &Player)>,
     mut q: Query<&mut Text, With<FpsText>>,
 ) {
     let Ok(mut text) = q.single_mut() else { return };
@@ -55,15 +55,16 @@ fn update_overlay(
         .and_then(|d| d.smoothed())
         .unwrap_or(0.0);
     let (shown, pending) = streamer.stats();
-    let (cell, pos) = player
+    let (cell, pos, mode) = player
         .single()
-        .map(|t| (terrain::cell_of(t.translation), t.translation))
-        .unwrap_or_default();
+        .map(|(t, p)| (terrain::cell_of(t.translation), t.translation, p.mode.name()))
+        .unwrap_or((IVec2::ZERO, Vec3::ZERO, ""));
     text.0 = format!(
         "FPS: {fps:.0}  ({ms:.1} мс)\n\
-         Позиция: {:.0}, {:.0}, {:.0}   ячейка {}, {}\n\
+         Позиция: {:.0}, {:.0}, {:.0}   ячейка {}, {}   режим: {mode}\n\
          Ячеек на экране: {shown}, строится: {pending}\n\
-         WASD — бег, Shift — быстрее, Space — прыжок\n\
+         WASD — движение, Shift — быстрее, Space — прыжок\n\
+         Полёт: F или двойной Space; Space/Ctrl — вверх/вниз, F — прекратить\n\
          Мышь — камера, колесо — зум, Esc — курсор, F3 — скрыть",
         pos.x, pos.y, pos.z, cell.x, cell.y
     );

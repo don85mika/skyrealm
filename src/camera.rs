@@ -1,7 +1,7 @@
 //! Камера от третьего лица: вращение мышью, зум колесом, плавное следование за персонажем.
 //! ПКМ (или клик в окно) захватывает курсор, Esc отпускает.
 
-use crate::player::Player;
+use crate::player::{MoveMode, Player};
 use crate::world::terrain;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
@@ -70,16 +70,20 @@ fn orbit_input(
 
 fn follow_player(
     time: Res<Time>,
-    player: Query<&Transform, (With<Player>, Without<OrbitCamera>)>,
+    player: Query<(&Transform, &Player), Without<OrbitCamera>>,
     mut cam: Query<(&mut Transform, &OrbitCamera)>,
+    mut extra: Local<f32>,
 ) {
-    let Ok(p) = player.single() else { return };
+    let Ok((p, pl)) = player.single() else { return };
     let Ok((mut tf, o)) = cam.single_mut() else { return };
+    // В полёте камера плавно отъезжает, чтобы было видно больше мира.
+    let target_extra = if pl.mode == MoveMode::Fly { 6.0 } else { 0.0 };
+    *extra += (target_extra - *extra) * (2.0 * time.delta_secs()).min(1.0);
     let focus = p.translation + Vec3::Y * 1.2;
     let rot = Quat::from_euler(EulerRot::YXZ, o.yaw, o.pitch, 0.0);
-    let mut desired = focus + rot * Vec3::new(0.0, 0.0, o.distance);
-    // Не опускаем камеру под землю.
-    let floor = terrain::height(desired.x, desired.z) + 0.5;
+    let mut desired = focus + rot * Vec3::new(0.0, 0.0, o.distance + *extra);
+    // Не опускаем камеру ни под землю, ни под воду.
+    let floor = (terrain::height(desired.x, desired.z) + 0.5).max(terrain::SEA_LEVEL + 0.4);
     desired.y = desired.y.max(floor);
     let t = (10.0 * time.delta_secs()).min(1.0);
     tf.translation = tf.translation.lerp(desired, t);
